@@ -11,10 +11,14 @@ on:
       - '.github/workflows/**'
   workflow_dispatch:
 
+# 消除 "Node.js 20 deprecated" 警告（仅为提示，非构建失败原因）
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: 检出代码
@@ -33,10 +37,13 @@ jobs:
             zlib1g-dev libncurses5-dev libncursesw5-dev libtirpc-dev \
             libffi-dev libssl-dev python3-dev
 
-      - name: 安装构建工具
+      - name: 安装构建工具（固定版本避免兼容问题）
         run: |
-          python -m pip install --upgrade pip setuptools wheel
+          # pip 26.3 会破坏 p4a 的依赖安装；setuptools 71+ 与旧 recipe 不兼容
+          python -m pip install --upgrade "pip==25.2" "setuptools==70.3.0" wheel
           pip install "cython<3" "buildozer==1.5.0"
+          echo "pip: $(pip --version)"
+          echo "cython: $(cython --version 2>&1 | head -1)"
 
       - name: 缓存 Android SDK/NDK（加速后续构建）
         uses: actions/cache@v4
@@ -45,11 +52,11 @@ jobs:
             ~/.buildozer
             .buildozer/android/platform/android-sdk
             .buildozer/android/platform/android-ndk
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-develop-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
       - name: 构建 APK（Debug）
         run: |
-          yes | buildozer -v android debug
+          buildozer -v android debug
 
       - name: 重命名 APK
         run: |
@@ -63,3 +70,10 @@ jobs:
           name: 围棋数子助手-APK
           path: apk-output/*.apk
           retention-days: 90
+
+      # 构建失败时把关键日志打到页面，方便定位问题
+      - name: 失败时输出诊断日志
+        if: failure()
+        run: |
+          echo "===== 构建失败，输出诊断信息 ====="
+          tail -n 120 .buildozer/buildozer.log 2>/dev/null || echo "无 buildozer.log"
