@@ -1,0 +1,44 @@
+[app]
+
+# 应用信息
+title = 围棋数子助手
+package.name = goanalyzer
+package.domain = org.linxj.go
+
+# 源码
+source.dir = .
+source.include_exts = py,png,jpg,kv,atlas,sgf
+source.exclude_exts = spec,md,yml,yaml,pyc
+source.exclude_dirs = .github,bin,build,.buildozer,__pycache__
+
+# 版本
+version = 1.0.0
+
+# 依赖：Kivy + Pillow（纯 Python 图像识别，无 cv2）
+requirements = python3,kivy,pillow
+
+# 屏幕方向：竖屏
+orientation = portrait
+
+# Android 权限：相机、存储读写
+android.permissions = CAMERA,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
+android.api = 35
+android.minapi = 21
+android.ndk = 25c
+android.sdk = 35
+android.accept_sdk_license = True
+
+# 其他平台留空
+osx.python_version = 3
+osx.kivy_version = 2.3.1
+ios.kivy_ios_url = https://github.com/kivy/kivy-ios
+ios.kivy_ios_branch = master
+ios.ios_deploy_url = https://github.com/phonegap/ios-deploy
+ios.ios_deploy_branch = 1.10.0
+
+# 日志
+log_level = 2
+
+[buildozer]
+log_level = 2
+warn_on_root = 1
