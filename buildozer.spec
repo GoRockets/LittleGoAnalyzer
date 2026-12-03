@@ -24,9 +24,12 @@ orientation = portrait
 android.permissions = CAMERA,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
 android.api = 35
 android.minapi = 21
-android.ndk = 25c
-android.sdk = 35
 android.accept_sdk_license = True
+
+# 关键：2026 年 8 月起 p4a 的 master 分支默认构建已损坏
+# （ImportError: cannot import name 'capture_logging'），修复只在 develop 分支。
+# 必须用 develop，否则云端构建会失败。
+p4a.branch = develop
 
 # 其他平台留空
 osx.python_version = 3
