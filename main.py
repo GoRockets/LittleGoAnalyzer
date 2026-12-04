@@ -113,6 +113,55 @@ def _request_android_permissions():
         pass
 
 
+def _resolve_image_path(path: str):
+    """
+    把相册/相机返回的路径转换成 PIL 能打开的真实文件路径。
+
+    Android 上的坑：相册选择器（SAF）返回的常是 content:// URI，
+    它不是真实文件路径，PIL 的 Image.open() 会报 "No such file"。
+    必须用 ContentResolver.openInputStream(uri) 读取字节流，另存为临时文件。
+
+    返回 (真实路径, 临时文件对象或 None)。调用方识别完后可清理临时文件。
+    """
+    if not path:
+        return path, None
+    # file:// 前缀去掉 scheme
+    if path.startswith('file://'):
+        from urllib.parse import urlparse, unquote
+        return unquote(urlparse(path).path), None
+    # 普通路径且存在，直接用
+    if not path.startswith('content://'):
+        return path, None
+    # content:// URI → 用 ContentResolver 读流并落盘到临时文件
+    try:
+        from jnius import autoclass
+        PythonActivity = autoclass('org.kivy.android.PythonActivity')
+        activity = PythonActivity.mActivity
+        Uri = autoclass('android.net.Uri')
+        uri = Uri.parse(path)
+        resolver = activity.getContentResolver()
+        stream = resolver.openInputStream(uri)
+        if stream is None:
+            raise RuntimeError('无法打开图片流（授权可能已失效）')
+        import tempfile as _tf
+        suffix = os.path.splitext(path)[1] or '.jpg'
+        tmp = _tf.NamedTemporaryFile(suffix=suffix, delete=False)
+        tmp_path = tmp.name
+        try:
+            buf = bytearray(8192)
+            while True:
+                n = stream.read(buf)
+                if n is None or n <= 0:
+                    break
+                tmp.write(buf[:n])
+        finally:
+            tmp.close()
+            stream.close()
+        return tmp_path, tmp_path
+    except Exception as e:
+        raise RuntimeError(f'读取相册图片失败：{e}')
+
+
 # ---------------------------------------------------------------------------
 # 棋盘绘制控件
 # ---------------------------------------------------------------------------
@@ -485,8 +534,12 @@ class GoAndroidApp(App):
                   on_ok=do_ok).open()
 
     def _recognize(self, st, path, size):
+        real_path = None
+        tmp_to_remove = None
         try:
-            board = ImageRecognizer().recognize_file(path, size)
+            # Android 相册返回 content:// URI，先转成 PIL 可读的真实文件
+            real_path, tmp_to_remove = _resolve_image_path(path)
+            board = ImageRecognizer().recognize_file(real_path, size)
             st.board = board
             st.turn = Stone.BLACK
             st.suggestions = []
@@ -496,9 +549,20 @@ class GoAndroidApp(App):
             for item in self.tabs.tab_list:
                 if st.title in item.text:
                     item.text = f'{st.title}（{board.size}路）'
-            self.toast(f'识别完成（{size}路），请人工校对')
+            stones = board.count()['black_stones'] + board.count()['white_stones']
+            if stones == 0:
+                self.toast(f'已识别{size}路网格，但未识别到棋子。请确认照片清晰、光线均匀、路数正确，或改用手动落子')
+            else:
+                self.toast(f'识别完成（{size}路，{stones}枚棋子），请人工校对')
         except Exception as e:
             self.toast(f'识别失败：{e}')
+        finally:
+            # 清理从 content:// URI 导出的临时文件
+            if tmp_to_remove:
+                try:
+                    os.unlink(tmp_to_remove)
+                except Exception:
+                    pass
 
     # ---------- 数子 / 推荐 ----------
     def count_board(self):
