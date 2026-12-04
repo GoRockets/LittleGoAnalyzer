@@ -17,11 +17,17 @@
    - 注意 `.github` 是隐藏文件夹，也要一起上传（Windows 下直接拖整个文件夹内容即可）。
 6. 页面上滚到底部，点 **Commit changes**。
 
+> 🚨 **关键：绝对不要"新建文件 → 复制粘贴 YAML 内容"！** YAML 靠**空格缩进**表达结构，网页复制粘贴极容易把缩进吃掉，导致 workflow 解析失败。请务必**把文件本身作为附件上传**（拖拽文件），不要粘贴文本。
+
 > 上传后 Actions 会自动开始构建（因为 `.github/workflows/build-apk.yml` 已配置好）。
 
-**⚠️ 重要：如果上传后 Actions 没有自动开始构建**，多半是隐藏文件夹 `.github` 没传上去（网页上传有时会漏掉隐藏目录）。解决方法二选一：
-- **方法 A**：在仓库页面点 **Add file → Create new file**，文件名填 `.github/workflows/build-apk.yml`，然后把本文件夹根目录的 `build-apk.yml` 文件内容整体复制进去，提交。
-- **方法 B**：用 Git 命令上传（能完整保留隐藏目录）：在本文件夹打开命令行，依次执行：
+**⚠️ 如果上传后 Actions 没有开始构建**，多半是隐藏文件夹 `.github` 没传上去（网页上传有时会漏掉隐藏目录）。用下面方法补传，**全程不粘贴文本**：
+
+- **方法 A（网页，推荐）**：
+  1. 在仓库页面点 **Add file → Create new file**，文件名栏**直接输入** `.github/workflows/build-apk.yml`（GitHub 会自动创建中间目录）。
+  2. 内容先随便写一行 `# placeholder`（只是为了让文件能提交），点 **Commit changes**。
+  3. 然后点 **Add file → Upload files**，把本文件夹根目录的 `build-apk.yml` **文件本身**拖进去覆盖它，提交。这样缩进 100% 保留。
+- **方法 B（Git 命令）**：在本文件夹打开命令行，依次执行：
   ```
   git init
   git add .
@@ -61,9 +67,20 @@
 ## 六、常见问题
 
 **Q: 构建失败怎么办？**
-进入 Actions 的失败 run，点开红色步骤查看日志。常见原因：
+进入 Actions 的失败 run，点开红色的"构建 APK"步骤查看日志。构建步骤会把完整日志保存到 `build-output.log`，并在失败时**自动打印最后 100 行**到页面上。请把那段以 `Error` / `error:` / `FAILED` 开头的红色文字发出来。
+
+**注意区分两类信息：**
+- **报错日志**：红色文字、含 `Error` / `Traceback` / `exit code 1`，在步骤详情页里。
+- **workflow 源码**：`- name:` / `if:` / `run:` 这些 YAML 代码，不是错误。
+
+常见原因：
+- 网页粘贴导致 YAML 缩进丢失 → 按第二节的方法用**上传文件**方式重新提交 workflow。
 - 依赖下载超时 → 重新 Run workflow 即可。
-- 首次构建 SDK 许可未自动接受 → 本配置已设 `android.accept_sdk_license = True`，一般不会出现。
+- `ImportError: cannot import name 'capture_logging'` 或 `charset_normalizer ... whl is not a supported wheel` → p4a master 分支 2026 年已知 bug，本配置已通过 `p4a.branch = develop` + 固定 pip 25.2 规避。
+- `Node.js 20 is deprecated` 只是警告，不是失败原因，可忽略。
+
+**Q: 改了配置后怎么重新构建？**
+把更新后的 `buildozer.spec` / `.github/workflows/build-apk.yml` 重新上传到 GitHub 并提交，Actions 会自动重新构建；或在 Actions 页面点 **Run workflow** 手动触发。首次构建约 20-40 分钟。
 
 **Q: 私有仓库可以吗？**
 可以，但私有仓库每月只有 2000 分钟免费额度（Linux 1:1 计时）。公开仓库完全免费不限时长，推荐公开。
