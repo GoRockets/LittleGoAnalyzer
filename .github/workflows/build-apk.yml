@@ -32,6 +32,12 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME"
           java -version
+          # 下载简体中文字体（Kivy 默认 Roboto 不含中文，否则按钮显示豆腐块）
+          echo "===== 下载中文字体 ====="
+          curl -L --retry 3 --fail -o NotoSansSC-Regular.otf \
+            "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf"
+          test -s NotoSansSC-Regular.otf || { echo "字体下载失败"; exit 1; }
+          ls -lh NotoSansSC-Regular.otf
           sudo apt-get update
           sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtirpc-dev libffi-dev libssl-dev python3-dev
           python -m pip install --upgrade "pip==25.2" "setuptools==70.3.0" wheel
