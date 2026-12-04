@@ -7,8 +7,10 @@ package.domain = org.linxj.go
 
 # 源码
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,sgf
+source.include_exts = py,png,jpg,kv,atlas,sgf,otf,ttf
 source.exclude_exts = spec,md,yml,yaml,pyc
+# 中文字体（构建时由 workflow 下载；本地若无此文件也不影响构建）
+source.include_patterns = *.otf
 source.exclude_dirs = .github,bin,build,.buildozer,__pycache__
 
 # 版本

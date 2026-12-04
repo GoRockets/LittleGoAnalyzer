@@ -75,9 +75,13 @@
 
 常见原因：
 - 网页粘贴导致 YAML 缩进丢失 → 按第二节的方法用**上传文件**方式重新提交 workflow。
+- `Android Gradle plugin requires Java 17 to run. You are currently using Java 11.` → runner 默认 `JAVA_HOME` 指向 Java 11，`apt` 装 17 也不会切换。本配置已加 `actions/setup-java@v4` 步骤显式设置 Java 17，并在构建开头打印 `java -version` 供核对。请确认 GitHub 上的 workflow 含该步骤。
 - 依赖下载超时 → 重新 Run workflow 即可。
 - `ImportError: cannot import name 'capture_logging'` 或 `charset_normalizer ... whl is not a supported wheel` → p4a master 分支 2026 年已知 bug，本配置已通过 `p4a.branch = develop` + 固定 pip 25.2 规避。
 - `Node.js 20 is deprecated` 只是警告，不是失败原因，可忽略。
+
+**Q: 按钮文字全是方框带 X（豆腐块）？**
+这是 Android 上 Kivy 默认字体 Roboto 不含中文字符导致的。本配置已修复：`main.py` 会把 `NotoSansSC-Regular.otf`（思源黑体简体子集）注册为默认字体，workflow 在构建时自动下载该字体并打包进 APK。**无需你手动上传字体文件**。若重新构建后仍是豆腐块，确认 GitHub 上的 `main.py`、`buildozer.spec`、workflow 三处都已更新到最新版。
 
 **Q: 改了配置后怎么重新构建？**
 把更新后的 `buildozer.spec` / `.github/workflows/build-apk.yml` 重新上传到 GitHub 并提交，Actions 会自动重新构建；或在 Actions 页面点 **Run workflow** 手动触发。首次构建约 20-40 分钟。

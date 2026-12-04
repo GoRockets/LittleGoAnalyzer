@@ -35,10 +35,46 @@ from kivy.uix.spinner import Spinner
 from kivy.graphics import Color, Rectangle, Line, Ellipse
 from kivy.metrics import dp, sp
 from kivy.core.window import Window
+from kivy.core.text import LabelBase
 from kivy.utils import platform
+from kivy.resources import resource_find
 
 from go_core import (Stone, GoBoard, SGFParser, MoveAdvisor, ImageRecognizer,
                      opposite, color_name, star_points)
+
+
+# ---------------------------------------------------------------------------
+# 中文字体注册
+# Android 上 Kivy 默认字体 Roboto 不含中文，按钮文字会显示成"豆腐块"。
+# 构建时 workflow 会把 NotoSansSC-Regular.otf 下载到本目录，这里把它注册为
+# 默认字体（覆盖 Roboto），使所有 Button/Label/Spinner/TextInput 自动用中文字体。
+# 桌面本地运行若没有字体文件则静默跳过，不影响使用。
+# ---------------------------------------------------------------------------
+def _register_chinese_font():
+    font_file = 'NotoSansSC-Regular.otf'
+    path = None
+    # Android 上资源被打包进 assets，用 resource_find 查找
+    try:
+        path = resource_find(font_file)
+    except Exception:
+        path = None
+    # 兜底：脚本同目录
+    if not path:
+        local = os.path.join(os.path.dirname(os.path.abspath(__file__)), font_file)
+        if os.path.exists(local):
+            path = local
+    if path and os.path.exists(path):
+        try:
+            # 覆盖默认字体族，所有未显式指定 font_name 的控件都会用中文字体
+            LabelBase.register(name='Roboto', fn_regular=path)
+            LabelBase.register(name='RobotoMono', fn_regular=path)
+            return True
+        except Exception:
+            pass
+    return False
+
+
+_HAS_CN_FONT = _register_chinese_font()
 
 # plyer 提供 Android 的相机/文件选择器；桌面可能没有，做优雅降级
 try:
