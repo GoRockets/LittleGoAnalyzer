@@ -1,17 +1,11 @@
 name: 构建围棋数子助手 APK
 
-# 触发条件：推送代码 或 手动点击 Run workflow
 on:
   push:
     branches: [ main, master ]
-    paths:
-      - 'main.py'
-      - 'go_core.py'
-      - 'buildozer.spec'
-      - '.github/workflows/**'
   workflow_dispatch:
 
-# 消除 "Node.js 20 deprecated" 警告（仅为提示，非构建失败原因）
+# 消除 Node.js 20 deprecated 警告（仅为提示，不是构建失败原因）
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -19,76 +13,30 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
-
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: 设置 Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: 安装系统依赖
+      - name: 构建 APK
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev libtirpc-dev \
-            libffi-dev libssl-dev python3-dev
-
-      - name: 安装构建工具（固定版本避免兼容问题）
-        run: |
-          # pip 26.3 会破坏 p4a 的依赖安装；setuptools 71+ 与旧 recipe 不兼容
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtirpc-dev libffi-dev libssl-dev python3-dev
           python -m pip install --upgrade "pip==25.2" "setuptools==70.3.0" wheel
           pip install "cython<3" "buildozer==1.5.0"
-          echo "pip: $(pip --version)"
-          echo "cython: $(cython --version 2>&1 | head -1)"
-
-      - name: 缓存 Android SDK/NDK（加速后续构建）
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.buildozer
-            .buildozer/android/platform/android-sdk
-            .buildozer/android/platform/android-ndk
-          key: buildozer-develop-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
-
-      - name: 构建 APK（Debug）
-        run: |
+          echo "===== 开始构建 ====="
           set -o pipefail
-          # 把完整构建日志存到文件，无论成功失败都能拿到
           buildozer -v android debug 2>&1 | tee build-output.log
           STATUS=${PIPESTATUS[0]}
-          if [ "$STATUS" -ne 0 ]; then
-            echo "===== 构建失败（退出码 $STATUS），最后 150 行日志 ====="
-            tail -n 150 build-output.log || true
-            exit "$STATUS"
-          fi
+          echo "===== 构建退出码 $STATUS，最后 100 行日志 ====="
+          tail -n 100 build-output.log || true
+          exit "$STATUS"
 
-      - name: 重命名 APK
-        run: |
-          mkdir -p apk-output
-          cp bin/*.apk apk-output/围棋数子助手.apk
-          ls -lh apk-output/
-
-      - name: 上传 APK 产物
+      - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:
           name: 围棋数子助手-APK
-          path: apk-output/*.apk
+          path: bin/*.apk
           retention-days: 90
-
-      # 兜底诊断：若前面步骤失败，尝试从多个常见位置找日志
-      - name: 失败时输出诊断日志
-        if: failure()
-        run: |
-          echo "===== 构建失败，诊断信息 ====="
-          for f in build-output.log .buildozer/buildozer.log buildozer.log; do
-            if [ -f "$f" ]; then
-              echo "----- $f (末尾 80 行) -----"
-              tail -n 80 "$f"
-            fi
-          done
-          echo "----- 目录概览 -----"
-          ls -la 2>/dev/null || true
