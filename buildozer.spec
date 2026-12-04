@@ -16,14 +16,17 @@ source.exclude_dirs = .github,bin,build,.buildozer,__pycache__
 # 版本
 version = 1.0.0
 
-# 依赖：Kivy + Pillow（纯 Python 图像识别，无 cv2）
-requirements = python3,kivy,pillow
+# 依赖：Kivy + Pillow + plyer（相机/文件选择）+ pyjnius（plyer 的 Android 后端）
+# plyer 必须显式列出，否则 APK 里不含它，拍照/相册功能会报"当前环境不支持"
+requirements = python3,kivy,pillow,plyer,pyjnius
 
 # 屏幕方向：竖屏
 orientation = portrait
 
 # Android 权限：相机、存储读写
-android.permissions = CAMERA,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
+# READ_MEDIA_IMAGES 是 Android 13(API 33)+ 取代 READ_EXTERNAL_STORAGE 的新权限，
+# 不声明会导致 Android 13+ 上相册选图失败；旧版本系统会自动忽略它。
+android.permissions = CAMERA,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
 android.api = 35
 android.minapi = 21
 android.accept_sdk_license = True

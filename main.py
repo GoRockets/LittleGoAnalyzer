@@ -77,16 +77,40 @@ def _register_chinese_font():
 _HAS_CN_FONT = _register_chinese_font()
 
 # plyer 提供 Android 的相机/文件选择器；桌面可能没有，做优雅降级
+# 记录导入失败原因，方便在 App 里显示具体诊断信息
+_PLYER_ERR = ''
 try:
     from plyer import camera as plyer_camera
     from plyer import filechooser as plyer_filechooser
     _HAS_PLYER = True
-except Exception:
+except Exception as _e:
     plyer_camera = None
     plyer_filechooser = None
     _HAS_PLYER = False
+    _PLYER_ERR = str(_e)
 
 IS_ANDROID = platform == 'android'
+
+
+# ---------------------------------------------------------------------------
+# Android 运行时权限（Android 6.0+/API 23+ 危险权限必须运行时申请）
+# buildozer.spec 里声明的权限只是写进 Manifest，还需在运行时 request。
+# ---------------------------------------------------------------------------
+def _request_android_permissions():
+    if not IS_ANDROID:
+        return
+    try:
+        from android.permissions import request_permissions, Permission
+        perms = [Permission.CAMERA, Permission.READ_EXTERNAL_STORAGE,
+                 Permission.WRITE_EXTERNAL_STORAGE]
+        # Android 13+ 用 READ_MEDIA_IMAGES；旧系统上该常量不存在则用 getattr 兜底
+        media_img = getattr(Permission, 'READ_MEDIA_IMAGES', None)
+        if media_img is not None:
+            perms.append(media_img)
+        request_permissions(perms)
+    except Exception:
+        # 权限模块不可用时静默跳过，实际调用时会给出明确提示
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +271,10 @@ class GoAndroidApp(App):
         self.states: list[BoardState] = []
         if not IS_ANDROID:
             Window.size = (520, 860)
+        else:
+            # 界面构建完成后再申请权限，避免阻塞首屏
+            from kivy.clock import Clock
+            Clock.schedule_once(lambda _dt: _request_android_permissions(), 0.5)
 
         root = BoxLayout(orientation='vertical')
         self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(44))
@@ -422,7 +450,7 @@ class GoAndroidApp(App):
     def capture_photo(self):
         st = self.cur
         if not _HAS_PLYER or not plyer_camera:
-            self.toast('当前环境不支持相机，请用"相册识别"')
+            self.toast(f'相机模块未加载：{_PLYER_ERR or "缺少 plyer 依赖"}')
             return
         try:
             path = os.path.join(tempfile.gettempdir(), 'go_board_photo.jpg')
@@ -435,7 +463,7 @@ class GoAndroidApp(App):
     def pick_photo(self, st=None):
         st = st or self.cur
         if not _HAS_PLYER or not plyer_filechooser:
-            self.toast('当前环境不支持文件选择')
+            self.toast(f'文件选择模块未加载：{_PLYER_ERR or "缺少 plyer 依赖"}')
             return
         try:
             plyer_filechooser.open_file(

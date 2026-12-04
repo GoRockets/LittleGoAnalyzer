@@ -83,6 +83,14 @@
 **Q: 按钮文字全是方框带 X（豆腐块）？**
 这是 Android 上 Kivy 默认字体 Roboto 不含中文字符导致的。本配置已修复：`main.py` 会把 `NotoSansSC-Regular.otf`（思源黑体简体子集）注册为默认字体，workflow 在构建时自动下载该字体并打包进 APK。**无需你手动上传字体文件**。若重新构建后仍是豆腐块，确认 GitHub 上的 `main.py`、`buildozer.spec`、workflow 三处都已更新到最新版。
 
+**Q: 点"拍照识别/相册识别"提示"当前环境不支持"？**
+原因是早期版本 `buildozer.spec` 的 `requirements` 漏了 `plyer`，APK 里没有相机/文件选择库。本版本已修复：
+- `requirements` 加入 `plyer` 和 `pyjnius`（plyer 的 Android 后端）；
+- 权限声明加入 `READ_MEDIA_IMAGES`（Android 13+ 必需）；
+- `main.py` 启动时用 `android.permissions` 运行时申请相机/存储权限（Android 6+ 必需，仅在 Manifest 声明不够）。
+
+若更新后仍提示，注意新版本的提示会显示具体错误原因（如"相机模块未加载：xxx"），请把这行文字发来即可定位。**首次使用请在系统弹窗中允许相机和存储/照片权限，否则拍照和相册无法工作。**
+
 **Q: 改了配置后怎么重新构建？**
 把更新后的 `buildozer.spec` / `.github/workflows/build-apk.yml` 重新上传到 GitHub 并提交，Actions 会自动重新构建；或在 Actions 页面点 **Run workflow** 手动触发。首次构建约 20-40 分钟。
 
