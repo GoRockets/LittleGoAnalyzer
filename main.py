@@ -97,31 +97,37 @@ IS_ANDROID = platform == 'android'
 # buildozer.spec 里声明的权限只是写进 Manifest，还需在运行时 request。
 # ---------------------------------------------------------------------------
 def _request_android_permissions():
+    """
+    按系统版本申请权限，避免在 Android 15 上出现"权限与系统版本不一致"的提示。
+
+    关键：plyer 的 filechooser 走 SAF（系统文件选择器），选中的文件会自动获得
+    临时 URI 授权，根本不需要 READ/WRITE_EXTERNAL_STORAGE 或 READ_MEDIA_IMAGES。
+    Android 13+ 申请这些存储权限反而是多余且被系统废弃的，容易触发兼容性警告。
+    因此：
+      - 相册选图：不申请任何存储权限（SAF 自带授权）
+      - 拍照：只申请 CAMERA（Android 6+ 危险权限）
+    """
     if not IS_ANDROID:
         return
     try:
         from android.permissions import request_permissions, Permission
-        perms = [Permission.CAMERA, Permission.READ_EXTERNAL_STORAGE,
-                 Permission.WRITE_EXTERNAL_STORAGE]
-        # Android 13+ 用 READ_MEDIA_IMAGES；旧系统上该常量不存在则用 getattr 兜底
-        media_img = getattr(Permission, 'READ_MEDIA_IMAGES', None)
-        if media_img is not None:
-            perms.append(media_img)
-        request_permissions(perms)
+        # 只申请相机权限。存储权限对 SAF 选图无必要，且在 Android 13+ 已废弃。
+        request_permissions([Permission.CAMERA])
     except Exception:
         # 权限模块不可用时静默跳过，实际调用时会给出明确提示
         pass
 
 
-def _resolve_image_path(path: str):
+def _resolve_file_path(path: str):
     """
-    把相册/相机返回的路径转换成 PIL 能打开的真实文件路径。
+    把 plyer 文件选择器返回的路径转换成可直接读取的真实文件路径。
+    图片识别和 SGF 导入都要用（都受 content:// URI 问题影响）。
 
-    Android 上的坑：相册选择器（SAF）返回的常是 content:// URI，
-    它不是真实文件路径，PIL 的 Image.open() 会报 "No such file"。
+    Android 上的坑：SAF 文件选择器（相册/SGF）返回的常是 content:// URI，
+    它不是真实文件路径，open()/Image.open() 会报 "No such file"。
     必须用 ContentResolver.openInputStream(uri) 读取字节流，另存为临时文件。
 
-    返回 (真实路径, 临时文件对象或 None)。调用方识别完后可清理临时文件。
+    返回 (真实路径, 需清理的临时文件路径或 None)。调用方用完后清理临时文件。
     """
     if not path:
         return path, None
@@ -142,9 +148,9 @@ def _resolve_image_path(path: str):
         resolver = activity.getContentResolver()
         stream = resolver.openInputStream(uri)
         if stream is None:
-            raise RuntimeError('无法打开图片流（授权可能已失效）')
+            raise RuntimeError('无法打开文件流（授权可能已失效）')
         import tempfile as _tf
-        suffix = os.path.splitext(path)[1] or '.jpg'
+        suffix = os.path.splitext(path)[1] or '.tmp'
         tmp = _tf.NamedTemporaryFile(suffix=suffix, delete=False)
         tmp_path = tmp.name
         try:
@@ -159,7 +165,7 @@ def _resolve_image_path(path: str):
             stream.close()
         return tmp_path, tmp_path
     except Exception as e:
-        raise RuntimeError(f'读取相册图片失败：{e}')
+        raise RuntimeError(f'读取选中文件失败：{e}')
 
 
 # ---------------------------------------------------------------------------
@@ -466,12 +472,21 @@ class GoAndroidApp(App):
     def _on_sgf_file(self, st, selection):
         if not selection or not selection[0]:
             return
+        tmp_to_remove = None
         try:
-            with open(selection[0], 'r', encoding='utf-8', errors='ignore') as f:
+            # Android 相册/文件选择器返回 content:// URI，先转成真实文件
+            real_path, tmp_to_remove = _resolve_file_path(selection[0])
+            with open(real_path, 'r', encoding='utf-8', errors='ignore') as f:
                 content = f.read()
             self._apply_sgf(st, content)
         except Exception as e:
             self.toast(f'SGF 读取失败：{e}')
+        finally:
+            if tmp_to_remove:
+                try:
+                    os.unlink(tmp_to_remove)
+                except Exception:
+                    pass
 
     def paste_sgf(self, st=None):
         st = st or self.cur
@@ -538,7 +553,7 @@ class GoAndroidApp(App):
         tmp_to_remove = None
         try:
             # Android 相册返回 content:// URI，先转成 PIL 可读的真实文件
-            real_path, tmp_to_remove = _resolve_image_path(path)
+            real_path, tmp_to_remove = _resolve_file_path(path)
             board = ImageRecognizer().recognize_file(real_path, size)
             st.board = board
             st.turn = Stone.BLACK

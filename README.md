@@ -91,11 +91,17 @@
 
 若更新后仍提示，注意新版本的提示会显示具体错误原因（如"相机模块未加载：xxx"），请把这行文字发来即可定位。**首次使用请在系统弹窗中允许相机和存储/照片权限，否则拍照和相册无法工作。**
 
-**Q: 选了相册图片后，棋盘没有出现棋子？**
-Android 相册返回的是 `content://` URI（不是真实文件路径），早期版本直接把它交给 Pillow 打开，导致识别失败。本版本已修复：`main.py` 新增 `_resolve_image_path()`，用 `ContentResolver.openInputStream()` 把 URI 读成临时文件再识别。现在选图后会：
+**Q: 授权时提示"权限与系统版本不一致"（Android 15 / API 35）？**
+原因是旧版本同时声明了已废弃的 `READ_EXTERNAL_STORAGE`/`WRITE_EXTERNAL_STORAGE` 和新的 `READ_MEDIA_IMAGES`，Android 15 会认为权限声明与 targetSdk 不匹配而给出兼容性提示。本版本已修复：`buildozer.spec` 的权限精简为只保留 `CAMERA`，`main.py` 运行时也只申请相机权限。
+
+原理：相册选图走的是 plyer 的 SAF 系统文件选择器（`ACTION_GET_CONTENT`），你选中的图片会自动获得临时 URI 授权，**不需要任何存储权限**。所以去掉存储权限后，相册功能依然可用，同时消除了版本不一致提示。
+
+**Q: 导入 SGF 或选相册图片后，棋盘没有出现棋子？**
+这是同一个根因：Android 文件选择器返回的是 `content://` URI（不是真实文件路径），早期版本直接用 `open()`/`Image.open()` 打开，导致读取失败。本版本已修复：`main.py` 的 `_resolve_file_path()` 用 `ContentResolver.openInputStream()` 把 URI 读成临时文件，SGF 导入和相册识别都已接入。选图/选 SGF 后会：
 - 提示"识别失败：xxx" → 请把具体错误发来；
 - 提示"已识别 N 路网格，但未识别到棋子" → 照片光线/角度或路数选择问题，请正对棋盘重拍；
 - 提示"识别完成（N路，M枚棋子）" → 成功，识别后可手动校对。
+- SGF 导入成功会提示"已导入 SGF（N路）"；若提示"SGF 读取失败：xxx"，请把错误文字发来。
 
 **Q: 改了配置后怎么重新构建？**
 把更新后的 `buildozer.spec` / `.github/workflows/build-apk.yml` 重新上传到 GitHub 并提交，Actions 会自动重新构建；或在 Actions 页面点 **Run workflow** 手动触发。首次构建约 20-40 分钟。

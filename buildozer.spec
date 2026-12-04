@@ -23,10 +23,12 @@ requirements = python3,kivy,pillow,plyer,pyjnius
 # 屏幕方向：竖屏
 orientation = portrait
 
-# Android 权限：相机、存储读写
-# READ_MEDIA_IMAGES 是 Android 13(API 33)+ 取代 READ_EXTERNAL_STORAGE 的新权限，
-# 不声明会导致 Android 13+ 上相册选图失败；旧版本系统会自动忽略它。
-android.permissions = CAMERA,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
+# Android 权限：只需 CAMERA（拍照用）。
+# 相册选图走 plyer 的 SAF 系统文件选择器（ACTION_OPEN_DOCUMENT），用户选中的
+# 文件会自动获得临时 URI 授权，无需任何存储权限。
+# 不声明 READ/WRITE_EXTERNAL_STORAGE、READ_MEDIA_IMAGES：这些在 Android 13+ 已废弃，
+# Android 15 上同时声明新旧权限会触发"权限与系统版本不一致"的兼容性提示。
+android.permissions = CAMERA
 android.api = 35
 android.minapi = 21
 android.accept_sdk_license = True
